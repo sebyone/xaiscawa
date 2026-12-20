@@ -1,0 +1,57 @@
+{
+  "_commento": "Example of xaiscawa's parameters (ASCR_ACTOR_SCAWA_* keys). ConfigScawa.da_env() reads them from the environment; an app like aiscr pours them into os.environ from its own config.json. The values here are the defaults: change them only where needed.",
+
+  "_giro": "The budget of a navigation run. PERMISSIVE defaults (heuristic mode): more steps and more target pages per run.",
+  "ASCR_ACTOR_SCAWA_MAX_PASSI": "8",
+  "ASCR_ACTOR_SCAWA_MAX_RISULTATI": "3",
+  "ASCR_ACTOR_SCAWA_TEMPO_MASSIMO": "0",
+  "ASCR_ACTOR_SCAWA_THINKING": "false",
+  "ASCR_ACTOR_SCAWA_TIMEOUT": "45",
+
+  "_parallelismo": "How many starting points naviga_multi opens in parallel (independent starting points, separate sessions; cache/contexts/registry are thread-safe). 1 = sequential; <=0 = automatic (conservative, from the cores). The cap is still the number of starting points. More threads = more chat-model calls in flight together: raise it only if the LLM server can take the concurrency.",
+  "ASCR_ACTOR_SCAWA_MAX_THREAD": "1",
+
+  "_browser": "The virtual browser: wait between requests to the same domain, and extraction caps. MAX_LINK is permissive.",
+  "ASCR_ACTOR_SCAWA_DELAY_MIN": "1.0",
+  "ASCR_ACTOR_SCAWA_DELAY_MAX": "3.0",
+  "ASCR_ACTOR_SCAWA_MAX_CARATTERI_BLOCCO": "2000",
+  "ASCR_ACTOR_SCAWA_MAX_LINK": "250",
+  "ASCR_ACTOR_SCAWA_MAX_RISORSE": "100",
+
+  "_identita": "The identity presented to the sites. PROFILO: firefox|chrome|edge|personalizzato.",
+  "ASCR_ACTOR_SCAWA_PROFILO": "firefox",
+  "ASCR_ACTOR_SCAWA_USER_AGENT": "",
+  "ASCR_ACTOR_SCAWA_LINGUA": "it-IT,it;q=0.9,en;q=0.8",
+
+  "_cache": "On-disk cache of the extracted views. Empty CARTELLA = 'scawa_cache' in the app's cwd.",
+  "ASCR_ACTOR_SCAWA_CACHE_ABILITATA": "true",
+  "ASCR_ACTOR_SCAWA_CACHE_CARTELLA": "",
+  "ASCR_ACTOR_SCAWA_CACHE_TTL_MIN": "1440",
+  "ASCR_ACTOR_SCAWA_CACHE_MAX_VOCI": "500",
+
+  "_registro": "Registry of the navigations (one JSON per run, with the step weights). REGISTRO_MAX=0 → NO pruning: the whole history accumulates (the internal RAG's «no deletions» policy). Set a number > 0 to put a cap back.",
+  "ASCR_ACTOR_SCAWA_REGISTRO": "true",
+  "ASCR_ACTOR_SCAWA_REGISTRO_MAX": "0",
+
+  "_fonti": "The two hand-curated (read-only) files: scawa_entries.json (starting points) and scawa_blacklist.json (the only domain filter, no whitelist). Empty CARTELLA/FILE = cwd / scawa_*.json names.",
+  "ASCR_ACTOR_SCAWA_FONTI_CARTELLA": "",
+  "ASCR_ACTOR_SCAWA_ENTRIES_FILE": "",
+  "ASCR_ACTOR_SCAWA_BLACKLIST_FILE": "",
+
+  "_contesti": "How many notes/recipes to keep per domain. CONTESTI_MAX=0 → NO cap: notes and recipes all accumulate (the internal RAG's «no deletions» policy). Set a number > 0 to keep only the most recent.",
+  "ASCR_ACTOR_SCAWA_CONTESTI_MAX": "0",
+
+  "_rag": "Internal navigation RAG (rag.MemoriaRag): semantic memory of the notes/recipes, retrieved for similar objectives. ACTIVE by default; inert if the chosen provider is not installed or if the app does not inject an embedder (aiscr does so from PAAI_LLM_EMBED_*). PROVIDER: xairag|xaiurag (same OpenAI Vector Stores interface, interchangeable). «No deletions» policy: it indexes and searches, it does not remove. (xairag) BACKEND qdrant|postgres; empty QDRANT_PATH = 'scawa_cache/scawa_rag' embedded; alternatively QDRANT_URL for a server. (xaiurag) DB_PATH for the embedded store. DIMENSIONE must match the embedder.",
+  "ASCR_ACTOR_SCAWA_RAG_ATTIVO": "true",
+  "_RAG_PROVIDER": "RAG engine: 'xairag' (the Python RAG, Qdrant/Postgres) | 'xaiurag' (the C++ embedded twin). Same interface (OpenAI Vector Stores): interchangeable. Without the chosen package installed, the memory is inert (no crash).",
+  "ASCR_ACTOR_SCAWA_RAG_PROVIDER": "xairag",
+  "ASCR_ACTOR_SCAWA_RAG_BACKEND": "qdrant",
+  "ASCR_ACTOR_SCAWA_RAG_QDRANT_PATH": "",
+  "ASCR_ACTOR_SCAWA_RAG_QDRANT_URL": "",
+  "_RAG_DB_PATH": "For provider 'xaiurag' only: the embedded store file. Empty = 'scawa_cache/scawa_rag/store.db'. Ignored by 'xairag' (it uses QDRANT_PATH/URL).",
+  "ASCR_ACTOR_SCAWA_RAG_DB_PATH": "",
+  "ASCR_ACTOR_SCAWA_RAG_COLLEZIONE": "scawa_navigazione",
+  "ASCR_ACTOR_SCAWA_RAG_DIMENSIONE": "1024",
+  "ASCR_ACTOR_SCAWA_RAG_K": "4",
+  "ASCR_ACTOR_SCAWA_RAG_EMB_MODELLO": ""
+}

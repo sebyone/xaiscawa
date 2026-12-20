@@ -1,0 +1,64 @@
+Mozilla Public License Version 2.0
+==================================
+
+Copyright (c) 2024-2026 Sebyone S.r.l. and the xaiscawa contributors.
+
+This Source Code Form is subject to the terms of the Mozilla Public License,
+v. 2.0. If a copy of the MPL was not distributed with this file, You can obtain
+one at https://mozilla.org/MPL/2.0/.
+
+The full, canonical text of the Mozilla Public License, Version 2.0, governs
+this project. The authoritative version is published by the Mozilla Foundation:
+
+    https://www.mozilla.org/en-US/MPL/2.0/
+    https://mozilla.org/MPL/2.0/  (plain text)
+
+This LICENSE incorporates that text by reference. Its sections are:
+
+  1.  Definitions
+  2.  License Grants and Conditions
+  3.  Responsibilities
+  4.  Inability to Comply Due to Statute or Regulation
+  5.  Termination
+  6.  Disclaimer of Warranty
+  7.  Limitation of Liability
+  8.  Litigation
+  9.  Miscellaneous
+  10. Versions of the License
+
+Exhibit A - Source Code Form License Notice
+-------------------------------------------
+
+    This Source Code Form is subject to the terms of the Mozilla Public
+    License, v. 2.0. If a copy of the MPL was not distributed with this file,
+    You can obtain one at https://mozilla.org/MPL/2.0/.
+
+If it is not possible or desirable to put the notice in a particular file, then
+You may include the notice in a location (such as a LICENSE file in a relevant
+directory) where a recipient would be likely to look for such a notice.
+
+You may add additional accurate notices of copyright ownership.
+
+Exhibit B - "Incompatible With Secondary Licenses" Notice
+---------------------------------------------------------
+
+    This Source Code Form is "Incompatible With Secondary Licenses", as
+    defined by the Mozilla Public License, v. 2.0.
+
+--------------------------------------------------------------------------------
+
+Provenance
+----------
+
+xaiscawa is a pure-Python, framework-free LLM-driven web navigation package: a
+textual virtual browser ("vus") that opens a web page, reduces it to readable
+text with numbered navigable links and forms, hands it to an LLM together with a
+goal, and navigates until it reaches the target page. It is pure via dependency
+injection: the host application supplies the LLM client, the HTML fetcher and the
+configuration (a native stdlib fetcher is bundled as a replaceable default). Its
+optional navigation-memory RAG delegates to the sibling projects xairag
+(https://github.com/sebyone/xairag, Python) or xaiurag
+(https://github.com/sebyone/xaiurag, C++), which are not required to use xaiscawa.
+
+xaiscawa is developed and maintained by the development team of Sebyone S.r.l.
+Contact: developers@sebyone.it

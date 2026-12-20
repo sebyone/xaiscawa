@@ -1,0 +1,48 @@
+[build-system]
+requires = ["hatchling>=1.21"]
+build-backend = "hatchling.build"
+
+# The optional `rag` extra pins xairag by a git URL (direct reference); hatchling
+# requires this flag to allow such references in project metadata.
+[tool.hatch.metadata]
+allow-direct-references = true
+
+[project]
+name = "xaiscawa"
+version = "0.1.0"
+description = "Pure-Python, framework-free LLM-driven web navigation: a textual virtual browser ('vus') that reduces a page to text + numbered links + forms, hands it to an LLM with a goal, and navigates to the target page. Pure via dependency injection."
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MPL-2.0"
+license-files = ["LICENSE"]
+authors = [{ name = "Sebyone S.r.l. — development team", email = "developers@sebyone.it" }]
+keywords = ["web-navigation", "llm-agent", "virtual-browser", "scraping", "html-to-text", "dependency-injection"]
+classifiers = [
+  "Programming Language :: Python :: 3",
+  "Topic :: Internet :: WWW/HTTP :: Browsers",
+  "Topic :: Text Processing :: Markup :: HTML",
+  "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
+# The core has NO mandatory runtime dependency beyond the standard library: the
+# DOM is parsed with html.parser and the bundled native fetcher uses
+# urllib/ssl/socket/ipaddress. The LLM client, the embedder and (optionally) a
+# fetcher are INJECTED by the host application.
+dependencies = []
+
+[project.optional-dependencies]
+# Navigation-memory RAG (xaiscawa.rag.MemoriaRag). Optional: without it the memory
+# is inert and navigation still works. The Python RAG is xairag (separate repo);
+# the default Qdrant-embedded backend needs qdrant-client. Swap xairag for the C++
+# xaiurag (same OpenAI Vector Stores interface) if preferred.
+rag = ["xairag @ git+https://github.com/sebyone/xairag.git@v0.1.0", "qdrant-client>=1.9"]
+
+[project.urls]
+Homepage = "https://github.com/sebyone/xaiscawa"
+"RAG sibling (Python)" = "https://github.com/sebyone/xairag"
+"RAG sibling (C++)" = "https://github.com/sebyone/xaiurag"
+
+[tool.hatch.build.targets.wheel]
+packages = ["xaiscawa"]
+
+[tool.hatch.build.targets.sdist]
+include = ["xaiscawa", "docs", "tools", "requirements.in", "VERSION", "LICENSE", "README.md", "CHANGELOG.md"]

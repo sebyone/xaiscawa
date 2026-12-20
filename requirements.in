@@ -1,0 +1,22 @@
+# Dependencies of xaiscawa: LLM-driven web navigation.
+#
+# No MANDATORY runtime dependency beyond the standard library: the DOM is read with
+# html.parser, the native fetcher uses urllib/ssl/socket/ipaddress. The component is
+# pure via dependency injection — it receives the LLM client, the embedder and
+# (optionally) a fetcher from the application, so it does NOT declare any model SDK or
+# HTTP library here. The internal RAG is an OPTIONAL dependency (see below).
+#
+# This file exists for consistency with the other components and to declare the
+# OPTIONAL dependencies. The core is empty of runtime deps.
+#
+# Optional dependency: the internal navigation RAG (`rag.MemoriaRag`) uses `xairag`
+# (and, with the embedded Qdrant backend, `qdrant-client`). It is guarded: if it is
+# not installed, the memory is inert and navigation stays basic. Whoever wants the
+# memory installs it in the host app (aiscr already brings it into its venv via the
+# root `-e ..`). It is NOT pinned here, so as not to impose torch/qdrant on anyone
+# using xaiscawa without the RAG.
+#
+# xairag        # optional: internal navigation RAG (via -e .. in the app)
+# qdrant-client    # optional: embedded Qdrant backend of the RAG
+
+# (no mandatory runtime dependency)
