@@ -1,0 +1,25 @@
+[
+  {
+    "url": "https://www.comune.tropea.vv.it/",
+    "descrizione": "Comune di Tropea — notizie, eventi, avvisi e uffici del Comune.",
+    "tag": ["comune", "istituzionale"],
+    "lingua": "it"
+  },
+  {
+    "url": "https://www.bolognamusei.it/",
+    "descrizione": "Musei civici di Bologna — mostre, eventi e informazioni per la visita.",
+    "tag": ["cultura", "eventi"],
+    "lingua": "it"
+  },
+  {
+    "url": "https://visit.brussels/en",
+    "descrizione": "Official visitor portal for Brussels — events, agenda and venues (English edition).",
+    "tag": ["turismo", "eventi"],
+    "lingua": "en"
+  },
+  {
+    "url": "https://www.google.com/search",
+    "descrizione": "Motore di ricerca generico: punto di partenza quando nessuna fonte dedicata copre l'obiettivo.",
+    "tag": ["motore", "generico"]
+  }
+]

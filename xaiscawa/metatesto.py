@@ -1,9 +1,11 @@
-"""Renderer of the textual «vus» metalanguage (Python reconstruction of scawa).
+"""Renderer of the textual «vus» surface (Python reconstruction of scawa).
 
-Turns a `PaginaEstratta` into the textual document the agent receives: only
-information (readable content), the numbered navigable links, the list of media
-and downloadable files, and the available commands at the end. Stable, parsable
-format, versioned (VUS/1.0). Mirrors `render/metatesto.ts`.
+VUS is the **Virtual User Service** (see `docs/vus-protocol-draft.md`); this is its
+textual rendering. It turns a `PaginaEstratta` into the document a Virtual User (an
+agent) receives: only information (readable content), the numbered navigable links,
+the list of media and downloadable files, and the available admissible actions
+(commands) at the end — a bounded, self-describing surface, not the whole human page.
+Stable, parsable format, versioned (VUS/x.y). Mirrors `render/metatesto.ts`.
 
   #, ##, ###   headings          - voce   list          > testo   quote
   ``` … ```    code              | a | b |  table
@@ -32,7 +34,7 @@ def rendi(pagina: PaginaEstratta, *, posizione: int | None = None,
 
     # Header
     out.append(_RIGA)
-    out.append("SCAWA · textual virtual browser (vus API)")
+    out.append("SCAWA · Virtual User Service — textual rendering (VUS)")
     out.append(f"PROTO  : {PROTO_ID}")
     out.append(f"TITOLO : {pagina.titolo}")
     out.append(f"URL    : {pagina.url}")

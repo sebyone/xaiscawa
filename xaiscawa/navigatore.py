@@ -111,6 +111,34 @@ def imposta_obiettivo(testo: str | None):
     return _obiettivo.set(testo or None)
 
 
+# The resolved content language of the current run, per thread. Set by `_naviga`
+# once the starting point is fixed (from the starting Entry's `lingua`, falling
+# back to `config.lingua_predefinita`). It is a per-thread ContextVar so prompt
+# builders and the memory can read the active language without threading it through
+# every signature — mirroring `_obiettivo`. xaiscawa is designed for several
+# content languages; for now this resolves to the default, but the value is now
+# available everywhere a per-language behaviour would hang off it.
+_lingua: contextvars.ContextVar[str | None] = contextvars.ContextVar(
+    "scawa_lingua", default=None)
+
+
+def imposta_lingua(codice: str | None):
+    """Sets the content language for the current thread/context and returns the
+    token to restore it (`_lingua.reset(token)`)."""
+    return _lingua.set((codice or "").strip().lower() or None)
+
+
+def lingua_attiva(config: ConfigScawa | None = None) -> str:
+    """The content language of the current run, never empty. If none is set on the
+    context (e.g. called outside a run), it falls back to the config default. This
+    is the single read point for "what language is this run in"."""
+    cod = _lingua.get()
+    if cod:
+        return cod
+    cfg = config if config is not None else config_attiva()
+    return cfg.lingua_predefinita
+
+
 # The constrained schema of the model's decision: action + optional link, with a
 # short rationale. Constrained decoding prevents out-of-enum values.
 _SCHEMA_DECISIONE = {
@@ -246,9 +274,13 @@ class Navigatore:
     nome = "scawa"
 
     def __init__(self, client_llm=None, *, fetch=None, embedder=None,
-                 reranker=None, config: ConfigScawa | None = None) -> None:
+                 reranker=None, config: ConfigScawa | None = None,
+                 validatore=None) -> None:
         self.client = client_llm
         self._fetch_iniettato = fetch
+        # Optional content-policy gate (GDPR/security/ethics), passed to every session
+        # the navigator opens. Inert when None. See xaiscawa/validatore.py.
+        self._validatore = validatore
         self.config = config if config is not None else config_attiva()
         # The RAG memory: embedder and reranker are injectable (if the app passes
         # them) or auto-built from the config (`ConfigRagScawa.emb_*`/`rerank_*`).
@@ -270,9 +302,15 @@ class Navigatore:
         restores it. Returns the `Risultato` (the highest-weight target page, with
         the others in `extra['schede']`), or None."""
         token = imposta_obiettivo(obiettivo)
+        # Seed the run's content language with the config default; `_naviga` refines
+        # it from the chosen starting Entry once the starting point is fixed. Set
+        # here (and reset in finally) so the ContextVar is always restored, even if
+        # `_naviga` raises before it resolves the source's language.
+        token_lingua = imposta_lingua(self.config.lingua_predefinita)
         try:
             return self._naviga(url, timeout)
         finally:
+            _lingua.reset(token_lingua)
             _obiettivo.reset(token)
 
     def schede(self, obiettivo: str | None, url: str, timeout: float) -> list[dict]:
@@ -356,7 +394,8 @@ class Navigatore:
         obiettivo = _obiettivo.get()
         fonti = Fonti()
         sessione = SessioneScawa(timeout=min(float(timeout), self.config.timeout),
-                                 fonti=fonti, fetch=self._fetch_iniettato)
+                                 fonti=fonti, fetch=self._fetch_iniettato,
+                                 validatore=self._validatore)
         client = self.client
 
         # Which url to start from. If the caller (the agenda) already passed a
@@ -372,6 +411,16 @@ class Navigatore:
             if scelta:
                 partenza = scelta
 
+        # The content language of this run, resolved from the chosen starting point:
+        # the covering entry's `lingua` if set and supported, otherwise the config
+        # default. Published on the per-thread ContextVar so prompt builders and the
+        # memory can read it via `lingua_attiva()`; today it resolves to the default
+        # (xaiscawa navigates the default language for now), but the wiring is in
+        # place for per-language behaviour.
+        lingua = fonti.lingua_per(partenza, self.config)
+        imposta_lingua(lingua)
+        logger.debug("scawa: run language resolved to '%s' (start=%s)", lingua, partenza)
+
         # Login to the protected site, if the entry calls for it (credentials NEVER
         # pass through the model: the code uses them here).
         self._login_se_serve(sessione, fonti, partenza, timeout)
@@ -386,7 +435,7 @@ class Navigatore:
             if not html:
                 return None
             return Risultato(url=pagina.url, stato=pagina.stato, html=html,
-                                  actor=self.nome)
+                                  actor=self.nome, extra={"lingua": lingua})
 
         if client is None:
             return None
@@ -526,7 +575,8 @@ class Navigatore:
             url=principale["url"], stato=principale.get("stato", 200),
             html=principale["html"], actor=self.nome,
             extra={"passi": passo + 1, "peso": nav.peso_massimo,
-                   "risultati": len(schede), "schede": schede})
+                   "risultati": len(schede), "schede": schede,
+                   "lingua": lingua})
 
     def _raccogli(self, sessione: SessioneScawa, decisione: dict,
                   schede: list[dict]) -> None:
@@ -640,9 +690,14 @@ class Navigatore:
         # no-op.
         if appunto and self.memoria.disponibile():
             dominio = host_di(partenza)
+            # Tag the note with the run's content language: today it is the default,
+            # but storing it lets a future multi-language retrieval filter notes by
+            # language without re-indexing. The key stays per-domain (not per
+            # language), so re-navigating still UPDATES the single note.
             self.memoria.ricorda(
                 obiettivo, appunto,
-                meta={"dominio": dominio, "tipo": "contesto"},
+                meta={"dominio": dominio, "tipo": "contesto",
+                      "lingua": lingua_attiva(self.config)},
                 chiave=f"contesto|{dominio}",
                 titolo=f"come navigare {dominio}")
         elif appunto:

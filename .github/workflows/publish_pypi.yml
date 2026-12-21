@@ -1,0 +1,75 @@
+# Build the sdist + universal wheel for xaiscawa and publish them to PyPI.
+#
+# xaiscawa is pure Python (stdlib-only core; the `rag` extra is optional and not
+# needed to build), so there is a single platform-independent build — no
+# cibuildwheel, no per-platform matrix. Publishing uses PyPI Trusted Publishing
+# (OIDC) — no API token is stored in the repository.
+#
+# Release flow (see CLAUDE.md > Versioning):
+#   1. Bump the version in VERSION, pyproject.toml ([project] version) and add a
+#      CHANGELOG.md entry, keeping all three in sync.
+#   2. Tag and push:  git tag v0.1.0 && git push origin v0.1.0
+#   3. Publish a GitHub Release for that tag (or run this workflow manually).
+#
+# One-time setup on PyPI (https://pypi.org/manage/account/publishing/):
+#   add a "pending publisher" for project `xaiscawa`, owner `sebyone`,
+#   repository `xaiscawa`, workflow `publish_pypi.yml`, environment `pypi`.
+
+name: Publish to PyPI
+
+on:
+  release:
+    types: [published]
+  # Allow a manual run from the Actions tab (e.g. to rebuild without a release).
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build sdist + wheel
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      # One build produces both the sdist and the universal py3-none-any wheel.
+      - name: Build distributions
+        run: pipx run build
+
+      # Validate metadata/long description before any upload attempt.
+      - name: Check distributions
+        run: pipx run twine check dist/*
+
+      - name: Upload distribution artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: ./dist/*
+
+  publish:
+    name: Publish to PyPI
+    # Only publish on an actual release; a manual dispatch just builds/checks.
+    if: github.event_name == 'release'
+    needs: [build]
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/project/xaiscawa/
+    permissions:
+      id-token: write  # required for Trusted Publishing (OIDC)
+    steps:
+      - name: Download distributions
+        uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist
+
+      - name: Publish to PyPI
+        uses: pypa/gh-action-pypi-publish@release/v1
+        # Uses OIDC; no username/password or token needed once the PyPI
+        # trusted publisher is configured for this repo + workflow.

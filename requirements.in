@@ -9,14 +9,16 @@
 # This file exists for consistency with the other components and to declare the
 # OPTIONAL dependencies. The core is empty of runtime deps.
 #
-# Optional dependency: the internal navigation RAG (`rag.MemoriaRag`) uses `xairag`
-# (and, with the embedded Qdrant backend, `qdrant-client`). It is guarded: if it is
-# not installed, the memory is inert and navigation stays basic. Whoever wants the
-# memory installs it in the host app (aiscr already brings it into its venv via the
-# root `-e ..`). It is NOT pinned here, so as not to impose torch/qdrant on anyone
-# using xaiscawa without the RAG.
+# Optional dependency: the internal navigation RAG (`rag.MemoriaRag`) uses one of
+# two interchangeable providers — `xaiurag` (C++ embedded, the default) or `xairag`
+# (Python). It is guarded: if the chosen one is not installed, the memory is inert
+# and navigation stays basic. Whoever wants the memory installs it in the host app
+# (aiscr already brings it into its venv via the root `-e ..`). It is NOT pinned
+# here, so as not to impose it on anyone using xaiscawa without the RAG. xairag's
+# own storage backend (Qdrant / PostgreSQL) and its client are declared by xairag,
+# not here.
 #
-# xairag        # optional: internal navigation RAG (via -e .. in the app)
-# qdrant-client    # optional: embedded Qdrant backend of the RAG
+# xaiurag       # optional: internal navigation RAG, C++ embedded (default)
+# xairag        # optional: internal navigation RAG, Python (via -e .. in the app)
 
 # (no mandatory runtime dependency)

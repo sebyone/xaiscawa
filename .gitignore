@@ -26,6 +26,10 @@ scawa_rag/
 /config.json
 !tools/config.esempio.json
 
+# Tests and worked examples (not versioned in this repo)
+tests/
+tools/examples/
+
 # Editor / OS
 .vscode/
 .idea/

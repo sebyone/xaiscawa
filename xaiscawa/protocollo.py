@@ -1,10 +1,17 @@
-"""Version of the «vus» metalanguage.
+"""Version of the «vus» rendering.
 
-The textual metalanguage produced by the renderer is a protocol with its own
-version, independent of the rest. A consumer (human or agent) bases its parsing
-on this version: incompatible markers raise the MAJOR, backward-compatible
-additions the MINOR. The version is in the header of every view
-(`PROTO : VUS/x.y`). It is kept aligned with the original scawa.
+**VUS** is the **Virtual User Service**: a machine-to-machine surface through which
+an automated client acts in a human user's place, but only through the *admissible*
+actions a system exposes for automation (see `docs/vus-protocol-draft.md`). This
+module versions the concrete **textual rendering** of that surface — the one the
+renderer produces: a page reduced to readable text, numbered navigable links `[n]`,
+resources `{id}` and forms `((n))`, which a Virtual User reads and acts on.
+
+The rendering is a protocol with its own version, independent of the rest. A
+consumer (human or agent) bases its parsing on this version: incompatible markers
+raise the MAJOR, backward-compatible additions the MINOR. The version is in the
+header of every view (`PROTO : VUS/x.y`). The wire token `VUS/x.y` is a stable
+contract and is kept as-is; it is kept aligned with the original scawa.
 """
 
 from __future__ import annotations

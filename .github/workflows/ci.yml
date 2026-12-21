@@ -1,0 +1,290 @@
+# Continuous integration: build and test xaiscawa on every push / PR to main.
+#
+# xaiscawa is pure Python with no mandatory runtime dependency beyond the
+# standard library (CLAUDE.md > "Pure core"), so CI is deliberately light: there
+# is no native toolchain, no cibuildwheel matrix and no platform-specific build.
+#
+# Jobs:
+#   * test  — install the core on a Linux/Python matrix and exercise the
+#     stdlib-only path (HTML -> page model -> the "vus" text) plus the public
+#     re-exports, the same smoke test CLAUDE.md documents. This proves the
+#     package works with nothing but the standard library installed.
+#   * build — build the sdist + the universal wheel and check them with
+#     `twine`, so packaging breakage is caught here rather than at release time
+#     in publish_pypi.yml.
+#   * containers — install the BUILT wheel/sdist inside clean python:*-slim
+#     containers (no runner-provided packages) to prove: the core installs with
+#     zero runtime deps and imports on 3.10-3.13; the full suite passes from the
+#     sdist on Linux (where the POSIX subprocess-sandbox tests RUN, not skip);
+#     and the optional extras ([dlp], [all]) resolve.
+
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Test (Python ${{ matrix.python-version }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # The floor matches requires-python (>=3.10) in pyproject.toml; the top
+        # is the newest stable CPython. Keep the floor in step with pyproject.
+        python-version: ["3.10", "3.11", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      # Install only the core: no extras, so the install must succeed with the
+      # standard library alone. This also guards against accidentally adding a
+      # mandatory runtime dependency.
+      - name: Install (core only)
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install .
+
+      # The CLAUDE.md smoke test: HTML -> "vus" text with no model, plus a check
+      # that the public API re-exports import. No LLM client, fetcher or network
+      # is needed, so this runs fully offline.
+      - name: Smoke test (stdlib-only path)
+        run: |
+          python - <<'PY'
+          from xaiscawa import Navigatore, ConfigScawa, estrai, rendi
+          html = "<h1>Hi</h1><p>hello</p><a href='/x'>go</a>"
+          # estrai(html, url_base, stato): stato is the (mock) HTTP status.
+          testo = rendi(estrai(html, "https://e.example/", 200))
+          assert "[1]" in testo, "expected a numbered link token in the vus output"
+          # Without an injected LLM client the navigator is unavailable but importable.
+          nav = Navigatore()
+          assert nav.disponibile() is False
+          print("ok")
+          PY
+
+      # The stdlib `unittest` suite (no test deps): exercises the optional
+      # incremental-harvesting layer end to end — data cards/lists, the incremental
+      # merge, the snippet store, and the compiler/scheduler with a stub LLM. It
+      # needs nothing beyond the installed core.
+      - name: Unit tests (stdlib unittest)
+        run: python -m unittest discover -s tests -v
+
+  rag:
+    name: RAG extra — default provider (xaiurag)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      # Install the core, then TRY the `rag` extra, which installs the DEFAULT
+      # navigation-memory provider, xaiurag (the C++ embedded vector store). This
+      # matches the default config: ConfigRagScawa.provider == "xaiurag". xaiurag
+      # may not be on PyPI yet, so the extra is best-effort: if it cannot be
+      # resolved the job does NOT fail — it records that xaiurag is absent and the
+      # smoke test below asserts the graceful-inert path instead. Once xaiurag is
+      # published, the same job exercises the full active round-trip with no change.
+      - name: Install core, then try the default RAG extra
+        id: install
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install .
+          if python -m pip install ".[rag]"; then
+            echo "xaiurag=1" >> "$GITHUB_OUTPUT"
+            echo "Installed the [rag] extra (xaiurag present)."
+          else
+            echo "xaiurag=0" >> "$GITHUB_OUTPUT"
+            echo "::notice::xaiurag not installable yet (not on PyPI?); testing the inert path."
+          fi
+
+      # With xaiurag present, build the memory with the default provider and prove
+      # it goes ACTIVE — with no endpoint configured xaiurag falls back on its
+      # built-in LocalEmbedder, so the store is created and usable offline, and the
+      # full index-and-search round-trip runs.
+      - name: Memory smoke test — active (xaiurag present)
+        if: steps.install.outputs.xaiurag == '1'
+        run: |
+          python - <<'PY'
+          import tempfile, os
+          from xaiscawa import MemoriaRag, ConfigScawa
+          from xaiscawa.config import ConfigRagScawa
+          # Default provider is xaiurag; point db_path at a temp store file.
+          store = os.path.join(tempfile.mkdtemp(), "store.db")
+          cfg = ConfigScawa(rag=ConfigRagScawa(db_path=store))
+          assert cfg.rag.provider == "xaiurag", cfg.rag.provider
+          mem = MemoriaRag(config=cfg)
+          assert mem.disponibile(), f"memory inert: {mem.perche_inerte()}"
+          # Index a note and retrieve it, to exercise the full round-trip.
+          assert mem.ricorda("events in Bologna", "start from the events page", titolo="bologna")
+          hits = mem.cerca("events in Bologna")
+          assert hits, "expected at least one hit from the memory"
+          print("rag ok (active):", hits[0]["titolo"])
+          PY
+
+      # Without xaiurag (not yet on PyPI), the memory must stay INERT without
+      # raising — the key guarantee that navigation still works when the optional
+      # provider is absent. This runs until xaiurag is published, then the active
+      # test above takes over automatically.
+      - name: Memory smoke test — graceful inert (xaiurag absent)
+        if: steps.install.outputs.xaiurag != '1'
+        run: |
+          python - <<'PY'
+          from xaiscawa import MemoriaRag, ConfigScawa
+          cfg = ConfigScawa()
+          assert cfg.rag.provider == "xaiurag", cfg.rag.provider
+          mem = MemoriaRag(config=cfg)   # must not raise
+          assert not mem.disponibile(), "memory should be inert without xaiurag"
+          # ricorda/cerca are safe no-ops when the memory is inert.
+          assert mem.ricorda("goal", "note") is False
+          assert mem.cerca("goal") == []
+          print("rag ok (inert):", mem.perche_inerte())
+          PY
+
+  build:
+    name: Build sdist + wheel
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      # Pure Python: a single build produces the sdist and a universal
+      # (py3-none-any) wheel — no cibuildwheel, no per-platform matrix.
+      - name: Build distributions
+        run: pipx run build
+
+      # `twine check` validates the long description and metadata that PyPI will
+      # render, so a bad README or classifier fails here, not at upload.
+      - name: Check distributions
+        run: pipx run twine check dist/*
+
+      - name: Upload distribution artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: ./dist/*
+
+  # Install and exercise the BUILT distributions inside clean python:*-slim
+  # containers. This complements the `test` job (which runs on the hosted runner):
+  # here the interpreter is pristine, so "installs with zero runtime deps" is a real
+  # assertion, and Linux runs the POSIX EsecutoreSottoprocesso tests that skip on
+  # non-POSIX dev machines. Uses the wheel/sdist from `build` — no rebuild.
+  containers:
+    name: Container install (Python ${{ matrix.python-version }})
+    needs: build
+    runs-on: ubuntu-latest
+    container: python:${{ matrix.python-version }}-slim
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.11", "3.12", "3.13"]
+    steps:
+      - name: Download built distributions
+        uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist
+
+      # Core only: the install MUST pull nothing but xaiscawa itself. `pip list`
+      # is asserted to contain only xaiscawa (beyond pip/setuptools), guarding
+      # against an accidental mandatory runtime dependency.
+      - name: Install core (from the built wheel) and assert zero runtime deps
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install dist/*.whl
+          echo "--- installed packages ---"
+          python -m pip list --format=freeze
+          python - <<'PY'
+          import importlib.metadata as m
+          # Runtime deps declared by the installed xaiscawa core must be empty.
+          reqs = m.requires("xaiscawa") or []
+          hard = [r for r in reqs if "extra ==" not in r]
+          assert not hard, f"core must have no mandatory runtime deps, got: {hard}"
+          print("core runtime deps:", hard or "none")
+          PY
+
+      # Smoke test in the clean interpreter: the "vus" pipeline with no model, the
+      # bundled validator redaction, the render adapter inert (no Playwright), and
+      # the py.typed marker shipped.
+      - name: Smoke test (clean interpreter)
+        run: |
+          python - <<'PY'
+          import importlib.resources as res
+          import xaiscawa
+          from xaiscawa import estrai, rendi, ValidatoreRegex, FetchRenderOnMiss
+          from xaiscawa import vus
+          txt = rendi(estrai("<h1>Hi</h1><a href='/x'>go</a><p>a@b.com</p>",
+                             "https://e.example/", 200))
+          assert "[1]" in txt and "VUS/" in txt, "vus render failed"
+          red = ValidatoreRegex().valida(estrai("<main><p>a@b.com</p></main>",
+                                               "https://e/", 200))
+          assert "[redatto]" in rendi(red), "validator redaction failed"
+          assert FetchRenderOnMiss().disponibile() is False, "render must be inert"
+          assert (res.files("xaiscawa") / "py.typed").is_file(), "py.typed not shipped"
+          print("smoke ok")
+          PY
+
+  # The full stdlib unittest suite from the SDIST, in a clean Linux container. On
+  # Linux the five EsecutoreSottoprocesso rlimit tests RUN (they skip on non-POSIX),
+  # so this is where the subprocess sandbox is actually exercised. One version is
+  # enough for the suite; the per-version core install is covered by `containers`.
+  container-tests:
+    name: Container test suite (sdist, Linux)
+    needs: build
+    runs-on: ubuntu-latest
+    container: python:3.12-slim
+    steps:
+      - name: Download built distributions
+        uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist
+
+      - name: Unpack sdist, install, run the full suite
+        run: |
+          python -m pip install --upgrade pip
+          mkdir -p /tmp/src && tar xzf dist/*.tar.gz -C /tmp/src --strip-components=1
+          cd /tmp/src
+          python -m pip install .
+          python -m unittest discover -s tests -v
+
+  # The optional extras must RESOLVE and import together. [all] pulls the default
+  # RAG provider (xaiurag, C++ from PyPI) + Playwright + httpx; [dlp] pulls httpx.
+  # Best-effort on xaiurag (as in the `rag` job): if [all] cannot resolve it yet,
+  # fall back to proving [dlp] resolves, so this does not block on an unpublished dep.
+  container-extras:
+    name: Container extras resolve
+    needs: build
+    runs-on: ubuntu-latest
+    container: python:3.12-slim
+    steps:
+      - name: Download built distributions
+        uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist
+
+      - name: Install extras and import
+        run: |
+          python -m pip install --upgrade pip
+          WHL=$(ls dist/*.whl)
+          if python -m pip install "${WHL}[all]"; then
+            echo "::notice::[all] extra resolved (xaiurag + playwright + httpx)."
+          else
+            echo "::notice::[all] not resolvable yet (xaiurag not on PyPI?); trying [dlp]."
+            python -m pip install "${WHL}[dlp]"
+          fi
+          python -c "import httpx, xaiscawa; from xaiscawa.validatore_dlp import ValidatoreDLPHttp; print('extras import ok')"

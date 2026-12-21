@@ -44,13 +44,18 @@ from xaiscawa import contesti  # noqa: F401
 from xaiscawa import fetcher  # noqa: F401
 from xaiscawa import obiettivo  # noqa: F401
 from xaiscawa.config import (  # noqa: F401
-    ConfigScawa, ConfigRagScawa, config_attiva, imposta_config,
+    ConfigScawa, ConfigRagScawa, ConfigRaccoltaScawa, config_attiva, imposta_config,
 )
 from xaiscawa.protocolli import ClientLLM, Embedder  # noqa: F401
 from xaiscawa.rag import MemoriaRag  # noqa: F401
 from xaiscawa.modelli_nativi import EmbedderNativo, RerankerNativo  # noqa: F401
 from xaiscawa.browser import Browser, SessioneScawa  # noqa: F401
 from xaiscawa.estrattore import estrai  # noqa: F401
+from xaiscawa.validatore import ValidatoreContenuti, ValidatoreRegex  # noqa: F401
+# Optional extras, organized under xaiscawa.extra.<name>. Each imports its third-party
+# dependency lazily, so these re-exports are safe without the extras installed.
+from xaiscawa.extra.dlp import ValidatoreDLPHttp  # noqa: F401
+from xaiscawa.extra.structured import EstrattoreStrutturato  # noqa: F401
 from xaiscawa.fonti import Entry, Fonti  # noqa: F401
 from xaiscawa.fonti import (  # noqa: F401
     aggiungi_entry,
@@ -58,6 +63,18 @@ from xaiscawa.fonti import (  # noqa: F401
     rimuovi_entry,
 )
 from xaiscawa.metatesto import rendi  # noqa: F401
+from xaiscawa.raccolta import (  # noqa: F401
+    Compilatore,
+    ContestoSnippet,
+    DataCard,
+    DataList,
+    ErroreSnippet,
+    Esecutore,
+    EsecutoreRistretto,
+    EsecutoreSottoprocesso,
+    Pianificatore,
+    Snippet,
+)
 from xaiscawa.profili import profilo_attivo  # noqa: F401
 from xaiscawa.protocollo import PROTO_ID, PROTO_VERSIONE  # noqa: F401
 from xaiscawa.registro import Navigazione, Passo  # noqa: F401
@@ -76,20 +93,41 @@ from xaiscawa.tipi import (  # noqa: F401
 from xaiscawa.navigatore import (  # noqa: E402,F401
     Navigatore,
     Risultato,
+    imposta_lingua,
     imposta_obiettivo,
+    lingua_attiva,
 )
+
+# Optional render-on-miss fetch adapter (Playwright). The module imports no browser
+# at import time, so this is safe without the 'render' extra: the adapter is inert
+# and falls back to the inner fetch until Playwright is installed.
+from xaiscawa.extra.render import FetchRenderOnMiss  # noqa: E402,F401
+
+# The generalized English surface of the package (Virtual User Service, VUS). It
+# aliases the Italian names above, so it is imported LAST, once they all exist. Use
+# `from xaiscawa.vus import Navigator, extract, ...` for the English API.
+from xaiscawa import vus  # noqa: E402,F401
 
 __all__ = [
     # DI and main surface
-    "Navigatore", "Risultato", "ConfigScawa", "ConfigRagScawa",
+    "Navigatore", "Risultato", "ConfigScawa", "ConfigRagScawa", "ConfigRaccoltaScawa",
     "imposta_config", "config_attiva",
     "ClientLLM", "Embedder", "MemoriaRag", "EmbedderNativo", "RerankerNativo",
-    "imposta_obiettivo", "fetcher",
+    "imposta_obiettivo", "imposta_lingua", "lingua_attiva", "fetcher",
     # browser and rendering
-    "Browser", "SessioneScawa", "estrai", "rendi", "PROTO_ID", "PROTO_VERSIONE",
+    "Browser", "SessioneScawa", "estrai", "rendi", "FetchRenderOnMiss",
+    "ValidatoreContenuti", "ValidatoreRegex", "ValidatoreDLPHttp",
+    "EstrattoreStrutturato",
+    "PROTO_ID", "PROTO_VERSIONE",
     "BloccoContenuto", "LinkNavigabile", "PaginaEstratta", "Risorsa",
     "Entry", "Fonti", "profilo_attivo",
     "elenca_entries", "aggiungi_entry", "rimuovi_entry",
     "Navigazione", "Passo", "nuova_navigazione", "salva_navigazione",
     "contesti", "obiettivo",
+    # incremental-harvesting layer (optional, off by default)
+    "DataCard", "DataList", "Snippet", "Compilatore", "Pianificatore",
+    "ContestoSnippet", "Esecutore", "EsecutoreRistretto", "EsecutoreSottoprocesso",
+    "ErroreSnippet",
+    # generalized English surface (Virtual User Service)
+    "vus",
 ]

@@ -108,3 +108,7 @@ class PaginaEstratta:
     risorse: list[Risorsa] = field(default_factory=list)
     moduli: list[Modulo] = field(default_factory=list)
     avvisi: list[str] = field(default_factory=list)
+    # Structured data a site exposes (JSON-LD / microdata / Open Graph), each a plain
+    # dict. Empty by default; populated by the optional `structured` extra
+    # (`xaiscawa.extra.structured`). The core never fills it.
+    dati_strutturati: list[dict] = field(default_factory=list)

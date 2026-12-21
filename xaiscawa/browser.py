@@ -26,6 +26,7 @@ from xaiscawa.estrattore import estrai
 from xaiscawa.fonti import Fonti
 from xaiscawa.tipi import PaginaEstratta
 from xaiscawa.tipi import host_di as _dominio
+from xaiscawa.validatore import applica_validatore
 
 logger = logging.getLogger(__name__)
 
@@ -53,7 +54,8 @@ class SessioneScawa:
     def __init__(self, timeout: float = 25.0, *, max_link: int | None = None,
                  max_risorse: int | None = None,
                  max_caratteri_blocco: int | None = None, fetch=None,
-                 fonti: Fonti | None = None, usa_cache: bool = True) -> None:
+                 fonti: Fonti | None = None, usa_cache: bool = True,
+                 validatore=None) -> None:
         cfg = config_attiva()
         self.timeout = timeout
         self.max_link = max_link if max_link is not None else cfg.max_link
@@ -64,6 +66,10 @@ class SessioneScawa:
         self._fetch = fetch or _fetch_html
         self._fonti = fonti if fonti is not None else Fonti()
         self._usa_cache = usa_cache
+        # Optional content-policy gate (GDPR/security/ethics). Inert when None: the
+        # page passes unchanged. Applied after extraction, before caching/rendering,
+        # so redactions/blocks affect the «vus», the cache and the log alike.
+        self._validatore = validatore
         self.cronologia: list[str] = []
         self.posizione = -1
         self.corrente: PaginaEstratta | None = None
@@ -194,6 +200,13 @@ class SessioneScawa:
         pagina = estrai(html, url, stato,
                         max_caratteri_blocco=self.max_caratteri_blocco,
                         max_link=self.max_link, max_risorse=self.max_risorse)
+        # Content-policy gate: redact or block BEFORE the page is cached or rendered.
+        if self._validatore is not None:
+            pagina = applica_validatore(self._validatore, pagina)
+            if pagina is None:
+                logger.info("scawa: %s blocked by the content validator (policy)", url)
+                self._ultimo_dominio = _dominio(url)
+                return None
         if dati is None and self._usa_cache:
             _cache.scrivi(pagina)
         self._ultimo_dominio = _dominio(url)

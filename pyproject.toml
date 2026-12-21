@@ -2,11 +2,6 @@
 requires = ["hatchling>=1.21"]
 build-backend = "hatchling.build"
 
-# The optional `rag` extra pins xairag by a git URL (direct reference); hatchling
-# requires this flag to allow such references in project metadata.
-[tool.hatch.metadata]
-allow-direct-references = true
-
 [project]
 name = "xaiscawa"
 version = "0.1.0"
@@ -18,10 +13,20 @@ license-files = ["LICENSE"]
 authors = [{ name = "Sebyone S.r.l. — development team", email = "developers@sebyone.it" }]
 keywords = ["web-navigation", "llm-agent", "virtual-browser", "scraping", "html-to-text", "dependency-injection"]
 classifiers = [
+  "Development Status :: 4 - Beta",
+  "Intended Audience :: Developers",
+  "License :: OSI Approved :: Mozilla Public License 2.0 (MPL 2.0)",
+  "Operating System :: OS Independent",
   "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3 :: Only",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
   "Topic :: Internet :: WWW/HTTP :: Browsers",
   "Topic :: Text Processing :: Markup :: HTML",
   "Topic :: Scientific/Engineering :: Artificial Intelligence",
+  "Typing :: Typed",
 ]
 # The core has NO mandatory runtime dependency beyond the standard library: the
 # DOM is parsed with html.parser and the bundled native fetcher uses
@@ -31,18 +36,59 @@ dependencies = []
 
 [project.optional-dependencies]
 # Navigation-memory RAG (xaiscawa.rag.MemoriaRag). Optional: without it the memory
-# is inert and navigation still works. The Python RAG is xairag (separate repo);
-# the default Qdrant-embedded backend needs qdrant-client. Swap xairag for the C++
-# xaiurag (same OpenAI Vector Stores interface) if preferred.
-rag = ["xairag @ git+https://github.com/sebyone/xairag.git@v0.1.0", "qdrant-client>=1.9"]
+# is inert and navigation still works. Two interchangeable providers (same OpenAI
+# Vector Stores interface), chosen with `rag_provider`:
+#   * xaiurag — the C++ embedded vector store (default; on PyPI). This `rag` extra.
+#   * xairag  — the Python RAG. Its own storage backend (Qdrant / PostgreSQL) and
+#     that backend's client (e.g. qdrant-client) are declared by xairag itself,
+#     NOT here: xaiscawa carries no Qdrant dependency.
+#
+# NOTE: these are plain version specs, not git URLs. PyPI rejects any distribution
+# whose metadata carries a direct (git+https) reference, so a URL pin here would
+# make the package unpublishable. Until xairag is on PyPI, install it alongside
+# xaiscawa with an explicit URL, e.g.:
+#   pip install xaiscawa "xairag @ git+https://github.com/sebyone/xairag.git@v0.1.0"
+rag = ["xaiurag>=0.9"]
+rag-xairag = ["xairag>=0.1"]
+
+# Render-on-miss JavaScript rendering (xaiscawa.render_playwright.FetchRenderOnMiss).
+# Optional: without it the adapter is inert and falls back to the inner fetch, so a
+# server-rendered page still works; a JS-only page just stays empty. After installing
+# this extra, download the browser once with `playwright install chromium`.
+render = ["playwright>=1.40"]
+
+# Example DLP content validator over an HTTP policy service
+# (xaiscawa.validatore_dlp.ValidatoreDLPHttp). Optional: the adapter works on the
+# standard library alone, so this extra only adds `httpx` for pooled, HTTP/2-capable
+# requests, which the adapter uses automatically when present. Point the adapter at
+# YOUR DLP endpoint; it introduces no vendor SDK.
+dlp = ["httpx>=0.24"]
+
+# Structured-data extraction (xaiscawa.extra.structured.EstrattoreStrutturato):
+# JSON-LD / microdata / RDFa / Open Graph. The adapter works on the standard library
+# (reads JSON-LD + Open Graph); this extra adds `extruct` for full multi-syntax
+# extraction, used automatically when present.
+structured = ["extruct>=0.16"]
+
+# Convenience: the default RAG provider (xaiurag) plus JS rendering, the DLP adapter's
+# httpx and the structured-data extractor. It deliberately does NOT include
+# `rag-xairag`, which is the ALTERNATIVE RAG provider to xaiurag (pick one). Playwright
+# still needs its browser binary afterwards: `playwright install chromium`.
+all = ["xaiurag>=0.9", "playwright>=1.40", "httpx>=0.24", "extruct>=0.16"]
 
 [project.urls]
 Homepage = "https://github.com/sebyone/xaiscawa"
+Repository = "https://github.com/sebyone/xaiscawa"
+Changelog = "https://github.com/sebyone/xaiscawa/blob/main/CHANGELOG.md"
+Issues = "https://github.com/sebyone/xaiscawa/issues"
 "RAG sibling (Python)" = "https://github.com/sebyone/xairag"
 "RAG sibling (C++)" = "https://github.com/sebyone/xaiurag"
 
 [tool.hatch.build.targets.wheel]
 packages = ["xaiscawa"]
+# Ship the PEP 561 marker so consumers can type-check against xaiscawa's hints,
+# and the optional-extras README alongside the extra sub-packages.
+artifacts = ["xaiscawa/py.typed", "xaiscawa/extra/README.md"]
 
 [tool.hatch.build.targets.sdist]
 include = ["xaiscawa", "docs", "tools", "requirements.in", "VERSION", "LICENSE", "README.md", "CHANGELOG.md"]

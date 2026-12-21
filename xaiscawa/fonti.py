@@ -4,8 +4,12 @@ Two JSON files, path-configurable (settings):
 
   * **scawa_entries.json** — the navigation starting points. Each entry has a
     `url`, a `descrizione` of its contents (which the piloting LLM reads to choose
-    which url to start from, in relation to the goal), optional `tag`, and — for
-    protected sites — a `login` block with the credentials. Without `login` blocks
+    which url to start from, in relation to the goal), optional `tag`, an optional
+    `lingua` (the source's ISO 639-1 content-language code; empty = the configured
+    default), and — for protected sites — a `login` block with the credentials.
+    xaiscawa is designed to navigate sources in several languages; `lingua` tags
+    each source, though only the default language is navigated for now. Without
+    `login` blocks
     (the common case) the file does NOT contain secrets and lives in the repo; if
     credentials are added, it should instead be kept out of version control.
   * **scawa_blacklist.json** — the **forbidden** domains: a `vai` toward a
@@ -76,21 +80,31 @@ def _in_elenco(host: str, domini: list[str]) -> bool:
 
 
 class Entry:
-    """A starting point: url, descrizione (for the LLM), tag, optional login.
+    """A starting point: url, descrizione (for the LLM), tag, lingua, optional login.
 
     The navigation **context notes** are NOT here: they are in a separate file PER
     DOMAIN (managed by `contesti.py`), so this file — which contains cleartext
     credentials — stays hand-curated and is never rewritten by the process. The
     optional `contesto_file` field pins the name of that file for the entry
     (otherwise it is derived from the host): this way the domain→file association is
-    written next to the entry."""
+    written next to the entry.
 
-    __slots__ = ("url", "descrizione", "tag", "login", "contesto_file")
+    `lingua` is the content language of the source (an ISO 639-1 code, e.g. "it",
+    "en"). It is optional: empty means "the configured default" (`lingua_di`
+    resolves it). xaiscawa is designed to navigate sources in several languages, so
+    sources can be tagged per language here; for now only the default language is
+    actually navigated (see `ConfigScawa.lingue_supportate`)."""
+
+    __slots__ = ("url", "descrizione", "tag", "lingua", "login", "contesto_file")
 
     def __init__(self, dato: dict) -> None:
         self.url = str(dato.get("url") or "").strip()
         self.descrizione = str(dato.get("descrizione") or "").strip()
         self.tag = [str(t).lower() for t in (dato.get("tag") or [])]
+        # lingua: ISO 639-1 content-language code of the source; empty = the config
+        # default (resolved by `lingua_di`). Designed for multi-language sources;
+        # only the default language is navigated for now.
+        self.lingua = str(dato.get("lingua") or "").strip().lower()
         # login: {url, campo_utente, campo_password, utente, password} — secrets,
         # they never reach the model (see module).
         self.login = dato.get("login") or None
@@ -101,6 +115,13 @@ class Entry:
 
     def valido(self) -> bool:
         return bool(self.url)
+
+    def lingua_di(self, config=None) -> str:
+        """The source's content language, resolved against the config: the entry's
+        own `lingua` if set and supported, otherwise the configured default. Pass a
+        `ConfigScawa` or let it read the active one."""
+        cfg = config if config is not None else config_attiva()
+        return cfg.risolvi_lingua(self.lingua)
 
 
 class Fonti:
@@ -141,6 +162,24 @@ class Fonti:
     def entries_ammesse(self) -> list[Entry]:
         """The entries whose url is navigable (not in the blacklist)."""
         return [e for e in self.entries if self.ammesso(e.url)]
+
+    def entry_per(self, url: str) -> "Entry | None":
+        """The entry whose host is `url`'s, or None. Used to read per-source
+        metadata (e.g. `lingua`) for the page being navigated."""
+        host = _host(url)
+        if not host:
+            return None
+        for e in self.entries:
+            if _host(e.url) == host:
+                return e
+        return None
+
+    def lingua_per(self, url: str, config=None) -> str:
+        """The content language to use for `url`: the covering entry's resolved
+        `lingua` if there is one, otherwise the configured default. Never empty."""
+        cfg = config if config is not None else config_attiva()
+        e = self.entry_per(url)
+        return e.lingua_di(cfg) if e is not None else cfg.lingua_predefinita
 
     def login_per(self, url: str):
         """The login block of the entry that covers `url`'s host, or None."""
@@ -241,15 +280,17 @@ def _scrivi_entries(voci: list[dict]) -> bool:
 
 
 def elenca_entries() -> list[dict]:
-    """The current entries, in exposable form: url, descrizione, tag,
+    """The current entries, in exposable form: url, descrizione, tag, lingua,
     contesto_file and the `protetta` flag (has a login). The `login` block/secrets
-    is NEVER included."""
+    is NEVER included. `lingua` is the source's content-language code (empty = the
+    configured default)."""
     out = []
     for v in _leggi_entries_grezze():
         out.append({
             "url": str(v.get("url") or "").strip(),
             "descrizione": str(v.get("descrizione") or "").strip(),
             "tag": [str(t) for t in (v.get("tag") or [])],
+            "lingua": str(v.get("lingua") or "").strip().lower(),
             "contesto_file": str(v.get("contesto_file") or "").strip(),
             "protetta": bool(v.get("login")),
         })
@@ -257,11 +298,12 @@ def elenca_entries() -> list[dict]:
 
 
 def aggiungi_entry(url: str, descrizione: str = "", tag=None,
-                   contesto_file: str = "") -> tuple[bool, str]:
+                   contesto_file: str = "", lingua: str = "") -> tuple[bool, str]:
     """Adds (or updates) a starting entry at runtime. If an entry with the same
-    host already exists it is **updated** (descrizione/tag/contesto_file), BUT if
-    that entry has a `login` it is not touched (returns (False, 'protetta')).
-    Returns (ok, reason)."""
+    host already exists it is **updated** (descrizione/tag/lingua/contesto_file),
+    BUT if that entry has a `login` it is not touched (returns (False, 'protetta')).
+    `lingua` is the source's ISO 639-1 content-language code; empty keeps the
+    configured default. Returns (ok, reason)."""
     url = (url or "").strip()
     if not url or not _host(url):
         return False, "url missing or invalid"
@@ -271,6 +313,8 @@ def aggiungi_entry(url: str, descrizione: str = "", tag=None,
         nuova["descrizione"] = str(descrizione).strip()
     if tag:
         nuova["tag"] = [str(t).strip().lower() for t in tag if str(t).strip()]
+    if lingua:
+        nuova["lingua"] = str(lingua).strip().lower()
     if contesto_file:
         nuova["contesto_file"] = str(contesto_file).strip()
     with _lock_entries:

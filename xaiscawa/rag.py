@@ -1,19 +1,19 @@
 """xaiscawa's internal navigation RAG (semantic memory).
 
-Wraps a RAG engine behind the **OpenAI Vector Stores** `Client` API — `xairag`
-(Python, Qdrant/Postgres) or `xaiurag` (embedded C++), chosen by
-`ConfigScawa.rag.provider` — to give scawa its own memory: what a navigation
-learns about a domain (notes, query recipes, the goals that led to a record) is
-**indexed** (one *file* per note) and **retrieved** (`search`) for similar goals,
-so later runs start out better informed.
+Wraps a RAG engine behind the **OpenAI Vector Stores** `Client` API — `xaiurag`
+(embedded C++) or `xairag` (Python), chosen by `ConfigScawa.rag.provider` — to
+give scawa its own memory: what a navigation learns about a domain (notes, query
+recipes, the goals that led to a record) is **indexed** (one *file* per note) and
+**retrieved** (`search`) for similar goals, so later runs start out better informed.
 
 **Two interchangeable providers.** The RAG engine is chosen by
-`ConfigScawa.rag.provider`: `xairag` (the repo's Python RAG, Qdrant/Postgres) or
-`xaiurag` (its embedded C++ twin). They share the **same interface** (OpenAI Vector
-Stores: `create_store`/`add_file`/`search`/`delete_*`), so after construction the
-code is identical; only HOW the client is built changes — `ConfigRag` for
-xairag, a `db_path` for xaiurag — and, for xaiurag, a small embedder adapter
-(which also needs `.dimension()`/`.model()`).
+`ConfigScawa.rag.provider`: `xaiurag` (the embedded C++ vector store) or `xairag`
+(the Python RAG). They share the **same interface** (OpenAI Vector Stores:
+`create_store`/`add_file`/`search`/`delete_*`), so after construction the code is
+identical; only HOW the client is built changes — a `db_path` for xaiurag (plus a
+small embedder adapter that also needs `.dimension()`/`.model()`), the component's
+own configuration for xairag. xairag's storage backend (Qdrant / PostgreSQL) is
+configured on **xairag's side**, not here: xaiscawa carries no Qdrant keys.
 
 **Optional and pure.** xaiscawa stays pure: this module does NOT import the app's
 model layer. The **embedder** (and the optional reranker) are supplied by the RAG
@@ -25,8 +25,8 @@ component, not necessarily by the caller:
   **config** and assembles the component's objects: the memory is
   self-configured from config alone, without injecting an embedder. An *injected*
   embedder stays an override (wrapped in the pybind11 trampoline);
-- with **xairag** the embedder must be *injected* (the component does not build it):
-  without it, the memory is inert.
+- with **xairag** the embedder is *injected* into the Navigatore, or self-built by
+  xaiscawa's stdlib HTTP clients from `emb_url`; without either, the memory is inert.
 
 The provider import is guarded: if the chosen package is not installed (or, for
 xairag, the embedder is missing), the memory is **inert** (`disponibile()` is False)
@@ -47,13 +47,9 @@ is why `_store_xaiurag` looks up the existing store by name and reuses it (see t
 
 Active by default (`ConfigScawa.rag.attivo`). The RAG parameters live in the
 sub-object **`ConfigScawa.rag`** (`ConfigRagScawa`), grouped for cohesion.
-Backend and persistence are **per provider**: xairag uses `rag.backend` +
-`rag.qdrant_path`/`rag.qdrant_url` (default: Qdrant embedded on disk, no
-server to start); xaiurag uses `rag.db_path`, its store file (empty =
-`scawa_cache/scawa_rag/store.db` next to the cache). The two families of keys
-do not cross: xaiurag's path does NOT look at `rag.qdrant_url` (see
-`_costruisci_client`), so "the file in configuration" is always a file on disk
-and the memory persists across restarts.
+Persistence is **per provider**: xaiurag uses `rag.db_path`, its store file (empty =
+`scawa_cache/scawa_rag/store.db` next to the cache), so the memory persists across
+restarts; xairag persists through its own backend, configured on its side.
 """
 from __future__ import annotations
 
@@ -216,20 +212,30 @@ def _costruisci_client(cfg, embedder, reranker=None):
       from `emb_url`; with neither, xairag does not start (no built-in) → inert
       memory. Reranker: injected or `RerankerNativo` from `rerank_url`, passed to
       the `Client` (xairag integrates it in `search`); without it, no reranking. The
-      native clients are xaiscawa's stdlib HTTP clients, so the package stays pure."""
+      native clients are xaiscawa's stdlib HTTP clients, so the package stays pure.
+      xairag's storage backend (Qdrant / PostgreSQL) is configured on xairag's own
+      side — xaiscawa passes no backend settings here."""
     rag = cfg.rag
-    provider = (rag.provider or "xairag").lower()
-    if provider == "xaiurag":
+    provider = (rag.provider or "xaiurag").lower()
+    if provider == "xairag":
+        from xairag import Client  # type: ignore
+        # Embedder: injected or self-built (EmbedderNativo from emb_url). xairag
+        # has no built-in: if both stay None, its Client raises and the memory
+        # becomes inert — consistent with "without an embedder it does not start".
+        emb = embedder if embedder is not None else _embedder_nativo_da_cfg(cfg)
+        # Reranker INSIDE the Client (xairag integrates it in search): injected or
+        # self-built (RerankerNativo from rerank_url). Without it, no reranking.
+        rer = reranker if reranker is not None else _reranker_nativo_da_cfg(cfg)
+        # Storage/backend is xairag's own config concern (read on its side); here we
+        # only pass the shared, provider-agnostic parameters.
+        client = Client(embedder=emb, reranker=rer)
+        client.inizializza()   # xairag: creates the collection/schema
+        store = client.create_store(name=_STORE)   # xairag: idempotent by name
+    else:
         import xaiurag  # type: ignore
-        # The xaiurag store file. `db_path` is ITS key: if set, it is used as-is
-        # (it is "the file in configuration"). Empty → a file on disk next to the
-        # cache, ALWAYS: xaiurag persists to file, so the default must be a file,
-        # not memory. ⚠️ We do not look at `qdrant_url` (it is an *xairag* key, not a
-        # xaiurag one): tying the fallback to it made xaiurag fall back to `:memory:`
-        # when the app configured a Qdrant URL for xairag, and there NOTHING is
-        # persisted — every startup restarted from scratch, the store was reborn
-        # empty at each launch. Now the two providers' keys are grouped and
-        # separated (ConfigRagScawa): no crossover.
+        # The xaiurag store file. `db_path` is its key: if set, it is used as-is (it
+        # is "the file in configuration"). Empty → a file on disk next to the cache,
+        # ALWAYS: xaiurag persists to file, so the default must be a file, not memory.
         db = rag.db_path or os.path.join(_DEFAULT_PATH, "store.db")
         os.makedirs(os.path.dirname(db) or ".", exist_ok=True)
         emb = _embedder_xaiurag(xaiurag, cfg, embedder)
@@ -242,28 +248,6 @@ def _costruisci_client(cfg, embedder, reranker=None):
         # xaiurag creates the store/index implicitly: no inizializza().
         # create_store is NOT idempotent by name: reuse the existing store.
         store = _store_xaiurag(client, _STORE)
-    else:
-        from xairag import Client, ConfigRag  # type: ignore
-        path = rag.qdrant_path or (_DEFAULT_PATH if not rag.qdrant_url else "")
-        conf = ConfigRag(
-            backend=rag.backend or "qdrant",
-            qdrant_path=path,
-            qdrant_url=rag.qdrant_url,
-            collezione=rag.collezione or "scawa_navigazione",
-            dimensione=rag.dimensione or 1024,
-            emb_modello=rag.emb_modello or "",
-            k=rag.k or 4,
-        )
-        # Embedder: injected or self-built (EmbedderNativo from emb_url). xairag
-        # has no built-in: if both stay None, its Client raises and the memory
-        # becomes inert — consistent with "without an embedder it does not start".
-        emb = embedder if embedder is not None else _embedder_nativo_da_cfg(cfg)
-        # Reranker INSIDE the Client (xairag integrates it in search): injected or
-        # self-built (RerankerNativo from rerank_url). Without it, no reranking.
-        rer = reranker if reranker is not None else _reranker_nativo_da_cfg(cfg)
-        client = Client(conf, embedder=emb, reranker=rer)
-        client.inizializza()   # xairag: creates the collection/schema
-        store = client.create_store(name=_STORE)   # xairag: idempotent by name
     return client, store.id
 
 
@@ -286,7 +270,7 @@ class MemoriaRag:
     """The navigation RAG memory. Built once per process.
 
     **Embedder and reranker: injection or self-construction, on both providers.**
-    The rule is the same for xairag and xaiurag: the *injected* object is used if
+    The rule is the same for xaiurag and xairag: the *injected* object is used if
     passed (`embedder=`, `reranker=`); otherwise it is *self-built* from the
     `ConfigRagScawa` parameters (`emb_*`/`rerank_*`) when set. The reranker is
     always optional. For the embedder only the last safety net changes: xaiurag
@@ -304,7 +288,7 @@ class MemoriaRag:
         self._client = None
         self._store_id: str | None = None
         self._inerte_perche: str | None = None
-        self._provider = (self.config.rag.provider or "xairag").lower()
+        self._provider = (self.config.rag.provider or "xaiurag").lower()
         self._costruisci()
 
     def _costruisci(self) -> None:
@@ -336,7 +320,7 @@ class MemoriaRag:
                          else ("endpoint" if cfg.rag.rerank_url else "no"))
             logger.info("scawa RAG: memory active (provider=%s, store=%s, "
                         "embedder=%s, reranker=%s)",
-                        cfg.rag.provider or "xairag", self._store_id,
+                        cfg.rag.provider or "xaiurag", self._store_id,
                         "injected" if self._embedder is not None
                         else ("endpoint" if cfg.rag.emb_url else "built-in"),
                         rer_fonte)

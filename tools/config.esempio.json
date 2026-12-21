@@ -18,10 +18,14 @@
   "ASCR_ACTOR_SCAWA_MAX_LINK": "250",
   "ASCR_ACTOR_SCAWA_MAX_RISORSE": "100",
 
-  "_identita": "The identity presented to the sites. PROFILO: firefox|chrome|edge|personalizzato.",
+  "_identita": "The identity presented to the sites. PROFILO: firefox|chrome|edge|personalizzato. LINGUA is the HTTP Accept-Language header sent to sites.",
   "ASCR_ACTOR_SCAWA_PROFILO": "firefox",
   "ASCR_ACTOR_SCAWA_USER_AGENT": "",
   "ASCR_ACTOR_SCAWA_LINGUA": "it-IT,it;q=0.9,en;q=0.8",
+
+  "_lingua_contenuti": "Content/navigation language — the language of the CONTENT scawa navigates, distinct from LINGUA (the HTTP header). ISO 639-1 codes. LINGUA_PREDEFINITA is the default a source without its own 'lingua' inherits, and the language a run uses when none is requested. LINGUE_SUPPORTATE is a comma-separated list of the codes this deployment can work with. xaiscawa is designed for MULTIPLE content languages (sources tagged per language in scawa_entries.json), but for now it navigates only the default: keep LINGUE_SUPPORTATE at the single default until the other languages are activated.",
+  "ASCR_ACTOR_SCAWA_LINGUA_PREDEFINITA": "it",
+  "ASCR_ACTOR_SCAWA_LINGUE_SUPPORTATE": "it",
 
   "_cache": "On-disk cache of the extracted views. Empty CARTELLA = 'scawa_cache' in the app's cwd.",
   "ASCR_ACTOR_SCAWA_CACHE_ABILITATA": "true",
@@ -41,17 +45,27 @@
   "_contesti": "How many notes/recipes to keep per domain. CONTESTI_MAX=0 → NO cap: notes and recipes all accumulate (the internal RAG's «no deletions» policy). Set a number > 0 to keep only the most recent.",
   "ASCR_ACTOR_SCAWA_CONTESTI_MAX": "0",
 
-  "_rag": "Internal navigation RAG (rag.MemoriaRag): semantic memory of the notes/recipes, retrieved for similar objectives. ACTIVE by default; inert if the chosen provider is not installed or if the app does not inject an embedder (aiscr does so from PAAI_LLM_EMBED_*). PROVIDER: xairag|xaiurag (same OpenAI Vector Stores interface, interchangeable). «No deletions» policy: it indexes and searches, it does not remove. (xairag) BACKEND qdrant|postgres; empty QDRANT_PATH = 'scawa_cache/scawa_rag' embedded; alternatively QDRANT_URL for a server. (xaiurag) DB_PATH for the embedded store. DIMENSIONE must match the embedder.",
+  "_rag": "Internal navigation RAG (rag.MemoriaRag): semantic memory of the notes/recipes, retrieved for similar objectives. ACTIVE by default; inert if the chosen provider is not installed or if the app does not inject an embedder (aiscr does so from PAAI_LLM_EMBED_*). PROVIDER: xaiurag|xairag (same OpenAI Vector Stores interface, interchangeable). «No deletions» policy: it indexes and searches, it does not remove. (xaiurag) DB_PATH for the embedded store file. (xairag) its storage backend is configured on xairag's own side, not here. DIMENSIONE must match the embedder.",
   "ASCR_ACTOR_SCAWA_RAG_ATTIVO": "true",
-  "_RAG_PROVIDER": "RAG engine: 'xairag' (the Python RAG, Qdrant/Postgres) | 'xaiurag' (the C++ embedded twin). Same interface (OpenAI Vector Stores): interchangeable. Without the chosen package installed, the memory is inert (no crash).",
-  "ASCR_ACTOR_SCAWA_RAG_PROVIDER": "xairag",
-  "ASCR_ACTOR_SCAWA_RAG_BACKEND": "qdrant",
-  "ASCR_ACTOR_SCAWA_RAG_QDRANT_PATH": "",
-  "ASCR_ACTOR_SCAWA_RAG_QDRANT_URL": "",
-  "_RAG_DB_PATH": "For provider 'xaiurag' only: the embedded store file. Empty = 'scawa_cache/scawa_rag/store.db'. Ignored by 'xairag' (it uses QDRANT_PATH/URL).",
+  "_RAG_PROVIDER": "RAG engine: 'xaiurag' (the C++ embedded vector store) | 'xairag' (the Python RAG). Same interface (OpenAI Vector Stores): interchangeable. Without the chosen package installed, the memory is inert (no crash).",
+  "ASCR_ACTOR_SCAWA_RAG_PROVIDER": "xaiurag",
+  "_RAG_DB_PATH": "For provider 'xaiurag' only: the embedded store file. Empty = 'scawa_cache/scawa_rag/store.db'. Ignored by 'xairag' (which uses its own storage backend).",
   "ASCR_ACTOR_SCAWA_RAG_DB_PATH": "",
   "ASCR_ACTOR_SCAWA_RAG_COLLEZIONE": "scawa_navigazione",
   "ASCR_ACTOR_SCAWA_RAG_DIMENSIONE": "1024",
   "ASCR_ACTOR_SCAWA_RAG_K": "4",
-  "ASCR_ACTOR_SCAWA_RAG_EMB_MODELLO": ""
+  "ASCR_ACTOR_SCAWA_RAG_EMB_MODELLO": "",
+
+  "_raccolta": "OPTIONAL incremental-harvesting layer (raccolta.py): compiles navigation knowledge into reusable Python access snippets and grows data cards/lists incrementally. OFF by default (RACCOLTA_ATTIVA=false); purely additive.",
+  "ASCR_ACTOR_SCAWA_RACCOLTA_ATTIVA": "false",
+  "ASCR_ACTOR_SCAWA_RACCOLTA_CARTELLA": "",
+  "ASCR_ACTOR_SCAWA_RACCOLTA_CADENZA": "1d",
+  "ASCR_ACTOR_SCAWA_RACCOLTA_MAX_CARTE": "0",
+
+  "_raccolta_sandbox": "Running a compiled snippet executes MODEL-AUTHORED code. It is gated separately by RACCOLTA_ESECUTORE (default false) and done by a pluggable executor; the bundled in-process EsecutoreRistretto is a hardening layer, NOT a security boundary. For untrusted input or production, inject an external-sandbox Esecutore. READ docs/xaiscawa-sandbox.md before enabling. The sandbox_* keys bound each run.",
+  "ASCR_ACTOR_SCAWA_RACCOLTA_ESECUTORE": "false",
+  "ASCR_ACTOR_SCAWA_RACCOLTA_SANDBOX_TIMEOUT": "10",
+  "ASCR_ACTOR_SCAWA_RACCOLTA_SANDBOX_MAX_RECORD": "1000",
+  "ASCR_ACTOR_SCAWA_RACCOLTA_SANDBOX_MAX_FETCH": "50",
+  "ASCR_ACTOR_SCAWA_RACCOLTA_SANDBOX_MAX_OUTPUT": "1000000"
 }
